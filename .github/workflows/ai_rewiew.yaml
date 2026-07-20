@@ -1,0 +1,79 @@
+name: AI Code Review
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# 必须显式声明写权限，否则 actions/github-script 会 403
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  ai-review:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. 检出代码
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 2. 获取 PR 的变更内容
+      - name: Get PR diff
+        run: |
+          git diff origin/${{ github.base_ref }}...HEAD > pr_diff.txt
+          echo "---- DIFF PREVIEW ----"
+          head -n 200 pr_diff.txt
+
+      # 3. 设置 Node.js 环境
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # 4. 安装 CodeBuddy CLI
+      - name: Install CodeBuddy CLI
+        run: npm install -g @tencent-ai/codebuddy-code
+
+      # 5.执行AI代码审查 关键步骤
+      #    注意：CodeBuddy Code 的非交互参数是 -p / --print（不是 --prompt）
+      #    CI 中需要 --dangerously-skip-permissions (或 --permission-mode bypassPermissions) 跳过权限弹窗
+      - name: Run AI Code Review
+        env:
+          CODEBUDDY_API_KEY: ${{ secrets.CODEBUDDY_API_KEY }}
+        run: |
+          codebuddy -p -y \
+            --append-system-prompt "你是一名资深代码审查员，请从代码质量、潜在缺陷、安全、性能与可维护性等维度进行审查，并以 Markdown 格式输出结论。" \
+            "请对以下 PR 变更进行代码审查，指出潜在问题、改进建议及最佳实践:
+
+          \`\`\`diff
+          $(cat pr_diff.txt)
+          \`\`\`" > review_result.md 2>&1 || true
+          echo "---- REVIEW RESULT ----"
+          cat review_result.md
+
+      # 6.发布PR评论
+      - name: Post PR Comment
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('review_result.md')) {
+              console.log('No review_result.md found, skip commenting.');
+              return;
+            }
+            const reviewResult = fs.readFileSync('review_result.md', 'utf8');
+            if (!reviewResult.trim()) {
+              console.log('review_result.md is empty, skip commenting.');
+              return;
+            }
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '## AI Code Review Result\n\n' + reviewResult
+            });

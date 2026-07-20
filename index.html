@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>贪吃蛇 - 简单网页版</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>贪吃蛇</h1>
+    <div class="controls">
+      <div id="score">分数: 0</div>
+      <button id="startBtn">开始 / 重置</button>
+      <button id="pauseBtn">暂停</button>
+    </div>
+    <canvas id="game" width="600" height="600" aria-label="贪吃蛇游戏画布"></canvas>
+    <p class="hint">使用方向键或 WASD 控制。撞墙或撞到自己游戏结束。</p>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
